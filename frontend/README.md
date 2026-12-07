@@ -8,13 +8,13 @@ Plain HTML, CSS, and JavaScript: no framework, no build step, nothing to install
 
 ## Run it
 
-Open `frontend/index.html` in a browser. To serve it instead (closer to how
-Vercel serves it, see "Deploy on Vercel" below):
+Follow [Set up on your computer](../README.md#set-up-on-your-computer) in the main
+README. In short: start the backend, set `API_BASE_URL` in `js/config.js` to
+`http://127.0.0.1:8000`, then serve this folder and open http://localhost:5173:
 
 ```bash
 cd frontend
 python -m http.server 5173
-# then open http://localhost:5173
 ```
 
 ## Files
@@ -30,12 +30,12 @@ python -m http.server 5173
 | `js/sample-data.js` | Static sample data shaped like the API responses, and the operator actions on it |
 | `js/config.js` | The backend address (`API_BASE_URL`) and the optional operator key |
 | `js/api.js` | Requests to the backend, and the line that shows whether it is reachable |
-| `js/startup.js`, `css/startup.css` | The start-up window that waits for a sleeping backend to wake (see below) |
+| `js/startup.js`, `css/startup.css` | The start-up window that waits until the backend answers (see below) |
 | `js/views/overview.js`, `css/overview.css` | Overview: the ranked compartment rows of each machine |
 | `js/views/hoppers.js`, `css/hoppers.css` | Choosing a hopper: the chooser on the detail and refill pages, and the hopper switcher |
 | `js/views/detail.js`, `css/detail.css` | Compartment detail: 24-hour chart, consumption rate, calibration, recent alerts |
 | `js/views/refills.js`, `css/refills.css` | Refill and history: refill mode, stable readings, past refills, reconciling |
-| `machine.html`, `css/machine.css` | Mock coffee machine: the offline stand-in for the Wokwi kit (see below) |
+| `machine.html`, `css/machine.css` | Mock coffee machine: a stand-in for the Wokwi kit (see below) |
 | `js/machine/kit.js` | The mock kit's logic: Table 3 recipes, simulated load cell readings, batches, sending |
 | `js/machine/page.js` | The mock machine page: drink buttons, brewing, pickup slot, hoppers, kit log |
 | `tests/` | Checks for the sample data, formatting, the mock kit, the start-up check, and the hopper chooser (`node --test "frontend/tests/*.test.js"` from the repository root, Node 18 or later) |
@@ -62,111 +62,36 @@ python -m http.server 5173
 - An address with a hopper id that does not exist shows the chooser with a
   note, instead of silently showing another hopper.
 
-## Backend
+## Backend address
 
-The dashboard reads from the backends set in `js/config.js`:
+The dashboard and the mock coffee machine read the backend's address from
+`js/config.js`:
 
-```js
-API_BASE_URL: "https://vendoplus-backend.onrender.com", // the deployed backend
-LOCAL_API_BASE_URL: "http://127.0.0.1:8000",              // the backend on this computer
-OPERATOR_KEY: "",
-```
-
-- No trailing slash. The page always asks the online backend first.
-  `LOCAL_API_BASE_URL` is the fallback for a demo without internet (see "Online
-  first, then this computer" below); set it to `""` to turn the fallback off.
-- The backend's `CORS_ORIGINS` setting must allow the page's address;
-  `render.yaml` sets `*`, which allows any address.
-- Leave `OPERATOR_KEY` empty unless the backend's `OPERATOR_KEY` is set. Never
-  commit a real key.
-
-### Online first, then this computer
-
-The page uses one backend at a time, and says which:
-
-| Situation | What the page does |
+| Setting | What it is |
 | --- | --- |
-| The online backend answers (even after waking for a minute) | Uses it |
-| The browser reports no network, or the online backend can't be reached at all, and the backend on this computer answers | Switches to this computer by itself and says why |
-| You press **Use the backend on this computer** in the start-up window | Switches to this computer; if it isn't running yet, shows the command to start it and connects as soon as it answers |
-| The address has `?backend=local` (for example `index.html?backend=local`) | Starts on this computer straight away |
+| `API_BASE_URL` | The backend the page asks first. Set it to `http://127.0.0.1:8000` to use the backend on your computer |
+| `LOCAL_API_BASE_URL` | `http://127.0.0.1:8000`. The page switches to it by itself when `API_BASE_URL` can't be reached at all; set it to `""` to turn that off |
+| `OPERATOR_KEY` | Leave it empty unless the backend's `OPERATOR_KEY` is set. Never commit a real key |
 
-A sleeping Render service is never mistaken for "no internet": while it wakes it
-still answers (with a loading page) or holds the request. The page tells the two
-apart with a plain `no-cors` request to the online backend, which fails only when
-nothing on the internet can be reached. So a normal one-minute wake-up never
-switches to this computer, even when a local backend is running.
-
-While the page uses this computer, the line under the header says so ("Its data is
-separate from the online backend's") with **Go back to the online backend**, which
-reloads the page asking the online backend first; on the mock machine the same
-button is in the Kit card. The two databases are separate: readings, refills, and
-device keys on one are not on the other. The mock machine therefore keeps one
-device key per backend address and picks the right one after a switch.
-
-On the Vercel page, switching to this computer needs the backend running on the
-same laptop as the browser; the browser may ask whether the site may reach devices
-on your local network. Without internet the Vercel page can't load at all, so for
-an offline demo open the local `frontend/index.html` instead.
+Write the addresses without a trailing slash. The line under the header says
+which backend the page is using.
 
 ### The start-up window
 
-The backend runs on Render's free plan, which puts it to sleep after 15 minutes
-without traffic; the next request wakes it, which takes about a minute. So when
-`index.html` or `machine.html` opens, `js/startup.js` asks the backend's
-`/healthz` and then `/api/v1/system/check`:
-
-| What happens | What the window does |
-| --- | --- |
-| The backend answers within 0.8 s (already awake) | Nothing: it never appears |
-| No answer yet, or Render's loading page instead of JSON | "Waking up the server": a picture of the sleeping, waking, and ready server, a short explanation of the free plan, the time waited, and three steps. It asks again every 3 s and closes by itself once the backend answers |
-| Still no answer after 2.5 minutes | "Still waking up the server", with "Use sample data instead" first |
-| The backend answers but its check fails (database or model) | "The server is awake, but not ready", with the reason, "Check again", and "Open the dashboard anyway" |
-| The computer is offline | "You're offline"; checks again when the connection returns |
-| `API_BASE_URL` is the `.invalid` placeholder | "The backend address isn't set" |
-| No internet and nothing answers on this computer | "No internet, and no backend on this computer", with the command to start it |
-
-"Close and wait in the dashboard" only hides the window: it keeps checking, and
-the dashboard refreshes by itself once the backend is awake. While it waits, the
-line above the page says "Waking the backend" rather than "Can't reach the
-backend". With `?data=sample` there is no server to wake, so the window does not
-run.
-
-## Deploy on Vercel
-
-The dashboard is static files with no build step, so Vercel serves it as is,
-from a CDN, without the dashboard itself ever sleeping. Only the backend on
-Render sleeps, and the start-up window covers that.
-
-1. Make sure `js/config.js` has the backend's address (it does:
-   `https://vendoplus-backend.onrender.com`) and push the repository to GitHub.
-2. On vercel.com, choose **Add New → Project** and import the repository.
-3. In **Configure Project**:
-   - **Root Directory:** click **Edit** and choose `frontend`.
-   - **Framework Preset:** **Other**.
-   - **Build Command:** leave it empty. **Output Directory:** leave the default;
-     with "Other" and no `public` folder, Vercel serves the root directory,
-     which is `frontend`.
-   - No environment variables are needed: the page reads `js/config.js`.
-4. Click **Deploy**. The dashboard is at the project's address (for example
-   `https://<project>.vercel.app/`) and the mock coffee machine at
-   `/machine.html`.
-5. Every push to the deployed branch redeploys it.
-
-Optional: to let only the Vercel address call the backend, set `CORS_ORIGINS`
-to that address (no trailing slash; separate several addresses with commas, for
-example `https://<project>.vercel.app,http://localhost:5173`). Change it in
-`render.yaml` and push, rather than in the Render dashboard, because the
-Blueprint manages that value. Keeping `*` also works for the prototype.
-
-For a demo without internet, open the local files instead of the Vercel address
-and follow "Running it without internet" below.
+When `index.html` or `machine.html` opens, `js/startup.js` asks the backend's
+`/healthz` and then `/api/v1/system/check`. If the backend answers within 0.8 s,
+nothing appears. Otherwise a window says the server is waking up, checks again
+every 3 s, and closes by itself once the backend answers. It also says when the
+backend answers but isn't ready (database or model), when the computer is
+offline, and when nothing answers, with the command to start the backend on this
+computer. With `?data=sample` there is no backend to wait for, so the window
+does not run.
 
 ## Sample data
 
 Add `?data=sample` to the address to use static sample data shaped exactly like
-the responses in `docs/api-contract.md`, for example while the backend is not
-deployed. All values are synthetic. Choose a scenario with `&scenario=`, for
+the responses in `docs/api-contract.md`, for example when no backend is running.
+All values are synthetic. Choose a scenario with `&scenario=`, for
 example `index.html?data=sample&scenario=replay#/overview`:
 
 | Scenario | What it shows | Figma frames |
@@ -181,11 +106,10 @@ Acknowledge, refill, and reconcile change the sample data the way the backend
 would, until the page is reloaded. The sample answers "not stable" twice before a
 refill can start or end, so the waiting state can be seen.
 
-## Mock coffee machine (offline fail-safe)
+## Mock coffee machine
 
-`machine.html` stands in for the Wokwi kit when a demonstration has no internet
-and the online Wokwi project cannot run. It is a simulated `coffee-01` that runs
-in the browser:
+`machine.html` stands in for the Wokwi kit on your computer. It is a simulated
+`coffee-01` that runs in the browser:
 
 - eight drink buttons with the grams of Table 3 in the paper (recipe version R2);
   making a drink takes about 4.5 s and takes those grams from the hoppers;
@@ -197,54 +121,20 @@ in the browser:
   every 5 seconds, exactly as `docs/api-contract.md` describes, and a log of every
   batch (the JSON sent and the backend's reply) and every machine event.
 
-The cup message is an in-page dialog rather than the browser's `alert()`, because
-a native alert pauses the page's timers and would stop the 5-second batches while
-it is open.
-
-### Running it without internet
-
-Without internet the backend on Render cannot be reached either, so the page
-switches to the backend on the presenting laptop (see "Online first, then this
-computer" above). Prepare the laptop while you still have internet:
-
-```bash
-cd backend
-python -m pip install -r requirements-dev.txt   # in backend/.venv
-python -m app.cli seed            # once, without DATABASE_URL set: prints the local coffee-01 key
-uvicorn app.main:app              # http://127.0.0.1:8000; stop with Ctrl+C
-```
-
-Write down the local `coffee-01` key: it is not the same as the Supabase one. Then
-test once with Wi-Fi off.
-
-On the day, without internet:
-
-1. Start the backend: in `backend/`, activate `.venv` and run `uvicorn app.main:app`.
-2. Open the local `frontend/index.html` and `frontend/machine.html` (not the
-   Vercel address). Each says "Using the backend on this computer". If you open
-   them before starting the backend, the start-up window shows the command and
-   connects as soon as the backend answers.
-3. On the machine page, paste the local device key and press **Save**. The mode
-   changes from "Serial only" to "Sending", and each batch shows `201 Accepted`.
-4. A fresh local database has no history, and the model needs 24 hours of it, so
-   live mock-machine readings show the basic stock warning. To show model
-   urgencies, start replay mode: open `http://127.0.0.1:8000/docs`,
-   **POST /api/v1/machines/{machine_id}/replay/start** with `coffee-01` and, for
-   example, this body (it stores 24 hours of history first, then plays one hour
-   of sales per minute):
-   ```json
-   {"source_start": "2025-01-15T07:00:00", "initial_stock_g": {"coffee": 150, "milk": 150, "chocolate": 100}, "speed": 60}
-   ```
+To connect it, paste the device key that `python -m app.cli seed` printed and press
+**Save** (step 5 of the main README's setup). Until a key is entered, the kit runs
+serial-only like the public Wokwi project: batches appear in the log but are not
+sent. Keys are saved only in that browser (`localStorage`), one per backend
+address; never commit them.
 
 Keep the machine page in its own window rather than a background tab: browsers
-slow down timers in hidden tabs. Keys are saved only in that browser
-(`localStorage`), one per backend address; never commit them. If the local key is
-lost, `python -m app.cli seed --rotate-keys` (again without `DATABASE_URL`) issues
-a new one.
+slow down timers in hidden tabs. The cup message is an in-page dialog rather than
+the browser's `alert()`, because a native alert pauses the page's timers and would
+stop the 5-second batches while it is open.
 
-Until a key is entered, or while `API_BASE_URL` is the placeholder, the kit runs
-serial-only like the public Wokwi project: batches appear in the log but are not
-sent.
+A fresh database has no history, and the model needs 24 hours of it, so live
+mock-machine readings show the basic stock warning. To see the model's urgency,
+use replay mode (step 6 of the main README's setup).
 
 ### What it simulates
 
