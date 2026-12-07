@@ -28,79 +28,21 @@ Other files:
 - `requirements.txt`: the project's pinned dependencies.
 - `docs/decision_log.md`: every assumption, decision and verified finding.
 
-## Requirements
+## Setup
 
-- Python **3.12** or **3.13** (64-bit)
-- Windows PowerShell
-
-> **Note:** Python 3.14 is not currently supported by the project's pinned dependencies.
-
-## Environment setup
-
-### 1. Install Python
-
-Download and install either Python 3.12 or Python 3.13 from the [official Python website](https://www.python.org/downloads/).
-
-During installation, enable **Add Python to PATH**.
-
-Verify the installation:
-
-```powershell
-py --list
-```
-
-### 2. Create a virtual environment
-
-Open PowerShell in the `ml/` directory and run:
-
-```powershell
-py -3.13 -m venv .venv
-```
-
-If using Python 3.12 instead:
-
-```powershell
-py -3.12 -m venv .venv
-```
-
-### 3. Activate the virtual environment
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-If PowerShell blocks script execution, run the following, then activate the environment again:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-### 4. Install dependencies
-
-With the virtual environment activated:
-
-```powershell
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-### 5. Verify the environment
-
-Check the installed versions:
-
-```powershell
-python check_versions.py
-```
-
-Run the tests:
-
-```powershell
-python -m pytest
-```
+Set up the environment with step 7, "Optional: rebuild the model", of
+[Set up on your computer](../README.md#set-up-on-your-computer) in the main
+README. It needs Python 3.12 or 3.13 and installs the pinned versions in
+`requirements.txt`. Keep `.venv/` out of Git.
 
 ## Run the pipeline
 
-1. Copy the raw dataset into place (the raw CSV is never modified):
+1. Download `index_1.csv` from the Kaggle dataset
+   [Coffee Sales](https://www.kaggle.com/datasets/ihelon/coffee-sales) and copy it
+   into `data/raw/`. The raw CSV is never modified: don't edit or re-save it, not
+   even in Excel. `preprocessing.py` only reads it and records its SHA-256
+   (`2a600445a1836da436a3e890e1e1cce0ecf279d369d3a9e280db3ea0d06b594e` for the
+   version used in the study).
 
    ```powershell
    copy "C:\path\to\index_1.csv" data\raw\index_1.csv
@@ -118,20 +60,8 @@ python -m pytest
    python -m pytest -v
    ```
 
-The full pipeline now trains 67 configurations (D-39), so it takes longer than
-the first 13-configuration run. Every fit prints its time.
+   Before the pipeline has run, 13 of the 63 tests are skipped because they check
+   its output files.
 
-## Deactivate the environment
-
-When finished:
-
-```powershell
-deactivate
-```
-
-To work on the project again, activate the existing environment (step 3). There is no need to recreate it.
-
-## Notes
-
-- The `.venv/` directory is local to each developer's machine and **must not be committed to Git**.
-- The project dependencies are defined in `requirements.txt`.
+The full pipeline trains 67 configurations (D-39), so it takes a while. Every fit
+prints its time.
