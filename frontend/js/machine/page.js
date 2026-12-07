@@ -89,8 +89,6 @@
     const d = (e && e.detail) || {};
     const where = d.local || V.config.API_BASE_URL;
     const why = {
-      offline: "This computer is offline, so batches",
-      unreachable: "The online backend can’t be reached, so batches",
       button: "As chosen in the start-up window, batches",
       address: "As the address asks (backend=local), batches",
     }[d.reason] || "Batches";

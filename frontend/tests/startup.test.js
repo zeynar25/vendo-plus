@@ -100,18 +100,34 @@ test("reachability: any answer counts, only a network failure does not", async (
   assert.equal(await s.reach("https://b.example", held, 30), "unknown"); // still open: the connection works
 });
 
-test("the switch to this computer happens only when the online backend can't be reached", () => {
+test("no answer yet: waking while the connection works, can't connect when it doesn't", () => {
   const s = S();
-  const c = (o) => s.choose(o);
-  assert.equal(c({ onlineAwake: true, reach: "unreachable", localAwake: true }), "online"); // online answered: use it
-  assert.equal(c({ reach: "unreachable", localAwake: true }), "local"); // no internet, local runs
-  assert.equal(c({ offline: true, reach: "unreachable", localAwake: true }), "local");
-  assert.equal(c({ reach: "reachable", localAwake: true }), "wait"); // Render is waking: don't switch
-  assert.equal(c({ reach: "unknown", localAwake: true }), "wait"); // request held open: still waking
-  assert.equal(c({ reach: "unreachable", localAwake: false }), "wait"); // nothing to switch to yet
+  assert.equal(s.classify({ reach: "reachable" }), "waking"); // Render's loading page
+  assert.equal(s.classify({ reach: "unknown" }), "waking"); // request held open: still waking
+  assert.equal(s.classify({ reach: "unreachable" }), "unreachable"); // nothing answers
+  assert.equal(s.classify({ offline: true, reach: "reachable" }), "unreachable"); // the browser is offline
 });
 
-test("the local fallback address is set by default", () => {
+test("addresses on this computer", () => {
+  const s = S();
+  for (const a of ["http://127.0.0.1:8000", "http://localhost:8000", "http://[::1]:8000", "http://127.0.0.1"]) {
+    assert.equal(s.isLocalAddress(a), true, a);
+  }
+  for (const a of ["https://vendoplus-backend.onrender.com", "http://192.168.1.5:8000", "", "http://127.0.0.1.example.com"]) {
+    assert.equal(s.isLocalAddress(a), false, a);
+  }
+});
+
+test("choosing this computer adds backend=local and keeps the rest of the address", () => {
+  const V = load(["config.js", "startup.js"], {
+    location: { pathname: "/index.html", search: "?scenario=x", hash: "#/refills/2" },
+  });
+  assert.equal(V.startup.localHref(), "/index.html?scenario=x&backend=local#/refills/2");
+  const W = load(["config.js", "startup.js"], { location: { pathname: "/machine.html", search: "", hash: "" } });
+  assert.equal(W.startup.localHref(), "/machine.html?backend=local");
+});
+
+test("the address of the backend on this computer is set by default", () => {
   const V = load(["config.js"]);
   assert.equal(V.config.LOCAL_API_BASE_URL, "http://127.0.0.1:8000");
 });

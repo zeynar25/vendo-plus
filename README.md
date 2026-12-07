@@ -143,7 +143,7 @@ To make the backend use a retrained model, see
 | --- | --- | --- | --- |
 | Backend | `backend/`, with its `.venv` active | `python -m pytest` | 85 passed |
 | ML pipeline | `ml/`, with its `.venv` active | `python -m pytest` | 50 passed, 13 skipped until the pipeline has run |
-| Dashboard | the repository folder | `node --test "frontend/tests/*.test.js"` | 43 passed |
+| Dashboard | the repository folder | `node --test "frontend/tests/*.test.js"` | 45 passed |
 
 ## If something goes wrong
 

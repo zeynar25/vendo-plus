@@ -69,23 +69,31 @@ The dashboard and the mock coffee machine read the backend's address from
 
 | Setting | What it is |
 | --- | --- |
-| `API_BASE_URL` | The backend the page asks first. Set it to `http://127.0.0.1:8000` to use the backend on your computer |
-| `LOCAL_API_BASE_URL` | `http://127.0.0.1:8000`. The page switches to it by itself when `API_BASE_URL` can't be reached at all; set it to `""` to turn that off |
+| `API_BASE_URL` | The backend the page uses. Set it to `http://127.0.0.1:8000` to use the backend on your computer |
+| `LOCAL_API_BASE_URL` | The backend on your computer, `http://127.0.0.1:8000`. The page uses it only when you choose it: the **Use the backend on this computer** button, or `?backend=local` in the address. Set it to `""` to hide that option |
 | `OPERATOR_KEY` | Leave it empty unless the backend's `OPERATOR_KEY` is set. Never commit a real key |
 
-Write the addresses without a trailing slash. The line under the header says
-which backend the page is using.
+Write the addresses without a trailing slash. The page never switches backends by
+itself. The line under the header says when it uses the backend on your computer,
+with **Go back to the online backend**.
 
 ### The start-up window
 
 When `index.html` or `machine.html` opens, `js/startup.js` asks the backend's
 `/healthz` and then `/api/v1/system/check`. If the backend answers within 0.8 s,
-nothing appears. Otherwise a window says the server is waking up, checks again
-every 3 s, and closes by itself once the backend answers. It also says when the
-backend answers but isn't ready (database or model), when the computer is
-offline, and when nothing answers, with the command to start the backend on this
-computer. With `?data=sample` there is no backend to wait for, so the window
-does not run.
+nothing appears. Otherwise:
+
+| What happens | What the window shows |
+| --- | --- |
+| The connection works but the backend hasn't answered yet (it is starting) | "Waking up the server". It checks again every 3 s and closes by itself once the backend answers, or once the page's own requests get answers |
+| Nothing can be reached at `API_BASE_URL` (no internet, or nothing answers there) | "Can't connect to the online backend", with two choices: **Use the backend on this computer** and **Use sample data**. On the mock machine page, the second choice is **Close** |
+| `API_BASE_URL` is on this computer and nothing answers | "Can't connect to the backend", with the command to start it |
+| The backend answers but its check fails (database or model) | "The server is awake, but not ready", with the reason |
+
+While the window is open it keeps trying `API_BASE_URL`, and it closes by itself
+when the backend answers. Esc closes it too. The line under the header then offers
+the same two choices. With `?data=sample` there is no backend to wait for, so the
+window does not run.
 
 ## Sample data
 

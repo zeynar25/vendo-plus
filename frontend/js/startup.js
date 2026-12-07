@@ -8,12 +8,12 @@
  * keeps asking the backend, and closes by itself once the backend answers and its
  * database and model are ready. If the backend answers quickly, it never appears.
  *
- * Without internet, the online backend can't be reached at all. If a backend is
- * running on this computer (LOCAL_API_BASE_URL in config.js), the page switches to
- * it for this visit and says so. To tell "no internet" apart from "Render is
- * waking", it sends a no-cors request to the online backend: a waking Render
- * service still answers (with a loading page) or holds the request, while with no
- * internet the request fails at once. Only that failure leads to the switch.
+ * When the online backend can't be reached at all (no internet, or nothing answers),
+ * the window says so and offers two ways on: the backend running on this computer
+ * (LOCAL_API_BASE_URL in config.js) or sample data. It never switches by itself. To
+ * tell "can't be reached" apart from "Render is waking", it sends a no-cors request
+ * to the online backend: a waking Render service still answers (with a loading
+ * page) or holds the request, while an unreachable one fails at once.
  */
 (function (root) {
   "use strict";
@@ -117,14 +117,17 @@
   };
 
   /**
-   * Which backend to use now: "online" once it answers; "local" only when the online
-   * one can't be reached at all (or the browser is offline) and the local one answers;
-   * otherwise "wait".
+   * While the backend hasn't answered: "waking" when the connection works (Render's
+   * loading page, or a request held open), "unreachable" when nothing can be reached
+   * (offline, DNS failure, nothing listening).
    */
-  S.choose = function choose(o) {
-    if (o.onlineAwake) return "online";
-    if ((o.offline || o.reach === "unreachable") && o.localAwake) return "local";
-    return "wait";
+  S.classify = function classify(o) {
+    return o.offline || o.reach === "unreachable" ? "unreachable" : "waking";
+  };
+
+  /** True for an address on this computer (127.x.x.x, localhost, [::1]). */
+  S.isLocalAddress = function isLocalAddress(b) {
+    return /^https?:\/\/(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d+)?$/i.test(String(b || ""));
   };
 
   /** What the system check says, in the window's terms. A missing check counts as ready. */
@@ -164,10 +167,9 @@
   let summary = null;
   let local = ""; // LOCAL_API_BASE_URL, or "" when there is no fallback
   let localAwake = false; // the backend on this computer answered in the last round
-  let unreachable = false; // the online backend failed at the network level in the last round
   let mode = "online"; // which backend answered: "online" or "local"
   let want = "online"; // which backend to ask: "local" after the button or ?backend=local
-  let reason = ""; // why the page uses this computer: offline, unreachable, button, address
+  let reason = ""; // why the page uses this computer: button or address
   let pageAnswered = false; // the page's own request got an answer while the window waited
 
   const esc = (s) =>
@@ -279,21 +281,53 @@
     else loc.href = target;
   };
 
-  /** "Presenting without internet?" with the switch button, while the online backend wakes. */
+  /** The address with ?backend=local: loading it starts on the backend on this computer. */
+  S.localHref = function localHref() {
+    const loc = root.location || {};
+    const params = new URLSearchParams(loc.search || "");
+    params.set("backend", "local");
+    return (loc.pathname || "") + "?" + params.toString() + (loc.hash || "");
+  };
+
+  /** Use the backend on this computer: reload with ?backend=local. */
+  S.goLocal = function goLocal() {
+    if (root.location) root.location.href = S.localHref();
+  };
+
+  /** True when the page can offer the backend on this computer (it is set, and not in use yet). */
+  S.canUseLocal = function canUseLocal() {
+    return Boolean(local) && mode !== "local";
+  };
+
+  /** "Don't want to wait?" with the button for the backend on this computer, while the online backend wakes. */
   function localSection() {
     if (!local) return "";
     return (
-      '<div class="su-local"><p><b>Presenting without internet?</b> Use the backend running on this computer, at ' +
-      "<b>" + esc(S.hostOf(local)) + "</b>" + (localAwake ? " (it is answering)" : "") + ". Its data is separate from the " +
-      "online backend’s.</p>" +
-      '<button type="button" class="btn btn--outline" data-su="local">Use the backend on this computer</button></div>'
+      '<div class="su-local"><p><b>Don’t want to wait?</b> Use the backend running on this computer, at ' +
+      "<b>" + esc(S.hostOf(local)) + "</b>. Its data is separate from the online backend’s.</p>" +
+      localButton(false) + "</div>"
     );
+  }
+
+  function localButton(primary) {
+    if (!local) return "";
+    return '<button type="button" class="btn ' + (primary ? "btn--primary" : "btn--outline") +
+      '" data-su="local">Use the backend on this computer</button>';
   }
 
   function sampleButton(primary) {
     if (!opts.sampleData) return "";
     return '<a class="btn ' + (primary ? "btn--primary" : "btn--outline") + '" href="' + esc(sampleHref()) +
-      '">Use sample data instead</a>';
+      '">Use sample data</a>';
+  }
+
+  /** How to start the backend on this computer. */
+  function startCommand() {
+    return (
+      "<p>To start the backend on this computer, open a terminal in the project, then run</p>" +
+      '<pre class="su-code">cd backend\n.venv\\Scripts\\activate\nuvicorn app.main:app</pre>' +
+      "<p>(on macOS or Linux: <code>source .venv/bin/activate</code>).</p>"
+    );
   }
 
   const CONTENT = {
@@ -349,12 +383,7 @@
     local: () => ({
       title: "Using the backend on this computer",
       lead:
-        {
-          offline: "This computer is offline, so the ",
-          unreachable: "The online backend can’t be reached, so the ",
-          button: "As you chose, the ",
-          address: "As the address asks (<code>backend=local</code>), the ",
-        }[reason] +
+        (reason === "address" ? "As the address asks (<code>backend=local</code>), the " : "As you chose, the ") +
         esc(opts.pageName) + " is using the backend running on this computer, at " + esc(S.hostOf(local)) + ".",
       body: "<p>Its data is separate from the online backend’s. To go back to the online backend later, use " +
         "<b>Go back to the online backend</b>" + (opts.sampleData ? " in the line under the header" : " in the Kit card") +
@@ -366,36 +395,37 @@
       lead: localAwake
         ? "Connecting to " + esc(S.hostOf(local)) + "…"
         : "Nothing answers at " + esc(S.hostOf(local)) + " yet.",
-      body:
-        "<p>Start the backend on this computer: open a terminal in the project, then run</p>" +
-        '<pre class="su-code">cd backend\n.venv\\Scripts\\activate\nuvicorn app.main:app</pre>' +
-        "<p>(on macOS or Linux: <code>source .venv/bin/activate</code>). This window checks every 3 seconds and " +
-        "connects as soon as it answers.</p>",
+      body: startCommand() + "<p>This window checks every 3 seconds and connects as soon as it answers.</p>",
       actions: '<button type="button" class="btn btn--outline" data-su="online">Back to the online backend</button>' +
         sampleButton(false),
     }),
-    nobackend: () => ({
-      title: "No internet, and no backend on this computer",
-      lead: "The online backend at " + esc(S.hostOf(base)) + " can’t be reached, and nothing answers at " +
-        esc(S.hostOf(local)) + ".",
-      body: "<p>To run the demo without internet, start the backend on this computer: in <code>backend</code>, run " +
-        "<code>uvicorn app.main:app</code> (see <code>frontend/README.md</code>). This window switches to it as soon " +
-        "as it answers.</p>",
-      actions: sampleButton(true) + '<button type="button" class="btn btn--outline" data-su="close">Close</button>',
-    }),
-    offline: () => ({
-      title: "You’re offline",
-      lead: "This computer isn’t connected to the internet, so it can’t reach " + esc(S.hostOf(base)) + ".",
-      body: "<p>This window checks again as soon as the connection is back. Without internet, run the backend on this " +
-        "computer (see <code>frontend/README.md</code>)" + (opts.sampleData ? " or use sample data" : "") + ".</p>",
-      actions: sampleButton(true) + '<button type="button" class="btn btn--outline" data-su="close">Close</button>',
-    }),
+    unreachable: () => {
+      const offline = Boolean(root.navigator && root.navigator.onLine === false) && !S.isLocalAddress(base);
+      const here = S.isLocalAddress(base);
+      const host = "<b>" + esc(S.hostOf(base)) + "</b>";
+      const choices = Boolean(local) || opts.sampleData;
+      return {
+        title: here ? "Can’t connect to the backend" : "Can’t connect to the online backend",
+        lead: offline
+          ? "This computer isn’t connected to the internet, so it can’t reach " + host + "."
+          : "Nothing answers at " + host + ".",
+        body: (here ? startCommand() : "") +
+          "<p>This window keeps trying every few seconds and closes by itself when the backend answers." +
+          (choices ? " Or continue with:" : "") + "</p>",
+        // The dashboard offers the two ways on; the mock machine has no sample data, so it can also close
+        // the window and run serial-only.
+        actions: localButton(true) + sampleButton(!local) +
+          (opts.sampleData ? "" : '<button type="button" class="btn btn--outline" data-su="close">Close</button>'),
+      };
+    },
     placeholder: () => ({
       title: "The backend address isn’t set",
       lead: "<code>js/config.js</code> still has the placeholder address, so there is no server to talk to.",
       body: "<p>Set <code>API_BASE_URL</code> in <code>js/config.js</code> to the backend’s address, for example " +
-        "<code>https://vendoplus-backend.onrender.com</code>." + (opts.sampleData ? " Until then, you can look around with sample data." : "") + "</p>",
-      actions: sampleButton(true) + '<button type="button" class="btn btn--outline" data-su="close">Close</button>',
+        "<code>http://127.0.0.1:8000</code> for the backend on this computer." +
+        (opts.sampleData ? " Until then, you can look around with sample data." : "") + "</p>",
+      actions: localButton(true) + sampleButton(!local) +
+        '<button type="button" class="btn btn--outline" data-su="close">Close</button>',
     }),
   };
 
@@ -548,7 +578,8 @@
   function attempt() {
     if (closed) return;
     const id = ++attemptId;
-    const offline = Boolean(root.navigator && root.navigator.onLine === false);
+    // Offline only matters for an address on the internet: this computer is always reachable.
+    const offline = Boolean(root.navigator && root.navigator.onLine === false) && !S.isLocalAddress(base);
     const f = root.fetch.bind(root);
     const current = () => !closed && !awake && id === attemptId;
 
@@ -572,13 +603,6 @@
       return;
     }
 
-    if (offline && !local) {
-      state = "offline";
-      show();
-      if (shown) render();
-      return; // the "online" event starts the next attempt
-    }
-
     if (pageAnswered) {
       // The page already got an answer from the online backend: it is awake. Read its check
       // quickly; if even that gets no answer, trust the page's answer.
@@ -596,27 +620,18 @@
       else retryTimer = setTimeout(attempt, S.RETRY_MS);
     });
 
-    // Meanwhile, without internet: is there a backend on this computer?
-    if (!local) return;
+    // Meanwhile: can the online backend be reached at all? A waking server still answers
+    // (Render's loading page) or holds the request; an unreachable one fails at once.
     const reach = offline || S.isPlaceholder(base) ? Promise.resolve("unreachable") : S.reach(base, f, S.REACH_TIMEOUT_MS);
-    Promise.all([reach, S.probe(local, f, S.LOCAL_TIMEOUT_MS)]).then(([r, loc]) => {
+    reach.then((r) => {
       if (!current()) return;
-      unreachable = r === "unreachable";
-      const wasAwake = localAwake;
-      localAwake = loc.awake;
-      if (S.choose({ offline: offline, reach: r, localAwake: localAwake }) === "local") {
-        attemptId += 1; // ignore the online attempt still in flight
-        answered("local", loc, offline ? "offline" : "unreachable");
-        return;
-      }
-      if (unreachable && !localAwake && state !== "nobackend") {
-        state = "nobackend";
+      const next = S.classify({ offline: offline, reach: r });
+      if (next === "unreachable" && state !== "unreachable") {
+        state = "unreachable";
         show();
         render();
-      } else if (!unreachable && state === "nobackend") {
+      } else if (next === "waking" && state === "unreachable") {
         setState("waking");
-      } else if (localAwake !== wasAwake) {
-        setState(state); // say whether the backend on this computer is answering
       }
     });
   }
@@ -689,15 +704,14 @@
       // Before the page sends its first request: otherwise that request still goes online.
       switchToLocal("address");
     }
-    if (S.isPlaceholder(base) && !local) {
+    if (S.isPlaceholder(base) && want !== "local") {
       state = "placeholder";
       show();
       return;
     }
     root.addEventListener("online", () => {
-      if (!closed && !awake && (state === "offline" || state === "nobackend")) {
-        state = "waking";
-        if (shown) render();
+      if (!closed && !awake && want === "online" && state === "unreachable") {
+        clearTimeout(retryTimer);
         attempt();
       }
     });

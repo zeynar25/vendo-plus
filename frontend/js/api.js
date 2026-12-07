@@ -136,9 +136,8 @@
         '<div class="conn conn--info">Showing sample data, not the backend. Remove <code>data=sample</code> from the ' +
         "address to use the backend.</div>";
     } else if (V.backend && V.backend.mode === "local" && V.connection.state !== "unreachable") {
-      const why = { offline: "No internet: u", unreachable: "The online backend can’t be reached: u" }[V.backend.reason] || "U";
       html =
-        '<div class="conn conn--info">' + why + "sing the backend on this computer (<code>" + esc(V.backend.local) +
+        '<div class="conn conn--info">Using the backend on this computer (<code>' + esc(V.backend.local) +
         "</code>). Its data is separate from the online backend’s. " +
         '<button type="button" class="linklike" data-action="backend-online">Go back to the online backend</button></div>';
     } else if (V.connection.state === "waking") {
@@ -146,10 +145,19 @@
         '<div class="conn conn--info"><span class="spinner" aria-hidden="true"></span>Waking the backend. ' +
         "After 15 idle minutes the free Render service sleeps; the first answer can take up to about a minute.</div>";
     } else if (V.connection.state === "unreachable") {
+      // The same two ways on as the start-up window: this computer's backend, or sample data.
+      const onLocal = V.backend && V.backend.mode === "local";
+      const canLocal = V.startup && V.startup.canUseLocal && V.startup.canUseLocal();
       html =
         '<div class="conn conn--error">Can’t reach the backend at <code>' + esc(V.connection.url || "(this page’s address)") +
-        "</code> (" + esc(V.connection.error) + "). Retrying every 10 s. Set <code>API_BASE_URL</code> in " +
-        '<code>js/config.js</code>, or <a href="' + esc(sampleLink()) + '">open the dashboard with sample data</a>.</div>';
+        "</code> (" + esc(V.connection.error) + "). Retrying every 10 s. " +
+        (canLocal
+          ? '<button type="button" class="linklike" data-action="backend-local">Use the backend on this computer</button> or '
+          : onLocal
+            ? '<button type="button" class="linklike" data-action="backend-online">Go back to the online backend</button> or '
+            : "") +
+        '<a href="' + esc(sampleLink()) + '">' + (canLocal || onLocal ? "use" : "Use") + " sample data</a>. The address is <code>API_BASE_URL</code> in " +
+        "<code>js/config.js</code>.</div>";
     }
     V.patch(el, html);
   };

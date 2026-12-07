@@ -100,6 +100,9 @@
   V.actions["backend-online"] = function () {
     if (V.startup && V.startup.goOnline) V.startup.goOnline();
   };
+  V.actions["backend-local"] = function () {
+    if (V.startup && V.startup.goLocal) V.startup.goLocal();
+  };
   function onClick(event) {
     const el = event.target.closest("[data-action]");
     if (!el || el.disabled || el.getAttribute("aria-disabled") === "true") return;
@@ -112,7 +115,7 @@
   V.start = function start() {
     root.addEventListener("hashchange", navigate);
     document.getElementById("view").addEventListener("click", onClick);
-    // The connection line sits above the view; its "Go back to the online backend" button uses the same actions.
+    // The connection line sits above the view; its backend buttons use the same actions.
     const line = document.getElementById("connection");
     if (line) line.addEventListener("click", onClick);
     navigate();
