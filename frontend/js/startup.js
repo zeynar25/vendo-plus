@@ -641,7 +641,8 @@
 
   /**
    * Starts the check. Options: pageName ("dashboard"), sampleData (offer ?data=sample),
-   * onReady (called once the backend answers).
+   * onReady (called once the backend answers). Call it before the page's own start,
+   * so that ?backend=local applies to the page's first request.
    */
   S.start = function start(options) {
     doc = root.document;
@@ -657,6 +658,8 @@
     if (local && new URLSearchParams((root.location && root.location.search) || "").get("backend") === "local") {
       want = "local"; // start on this computer straight away
       reason = "address";
+      // Before the page sends its first request: otherwise that request still goes online.
+      switchToLocal("address");
     }
     if (S.isPlaceholder(base) && !local) {
       state = "placeholder";
