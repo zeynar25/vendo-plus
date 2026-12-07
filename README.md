@@ -137,6 +137,35 @@ check the pipeline's output files. To run the pipeline:
 To make the backend use a retrained model, see
 [backend/model/README.md](backend/model/README.md).
 
+## Options in the address bar
+
+Add these to the dashboard's address, for example http://localhost:5173/. Start the
+first option with `?`, join more with `&`, and put the page (the part starting with
+`#`) last.
+
+| Add | What it does |
+| --- | --- |
+| `?data=sample` | Uses built-in sample data instead of a backend. All values are synthetic, and nothing is sent anywhere. Acknowledging, refilling, and reconciling change the sample data until you reload the page |
+| `&scenario=live` | With `data=sample`: live mode, model urgencies, fresh readings; refill mode works. This is the default |
+| `&scenario=replay` | With `data=sample`: replay mode, with the replay banner |
+| `&scenario=history` | With `data=sample`: live mode while 24 hours of history builds, so the basic stock warning shows and readings are 12 s old |
+| `&scenario=offline` | With `data=sample`: no valid reading for 20 s, so the machine shows as offline |
+| `&scenario=sensors` | With `data=sample`: one hopper's sensor isn't ready, and one reads above capacity |
+| `?backend=local` | Uses the backend on this computer (`LOCAL_API_BASE_URL` in `frontend/js/config.js`) instead of `API_BASE_URL`. Also works on `machine.html` |
+| `#/overview` | Opens the overview, with every hopper ranked by urgency |
+| `#/compartment` or `#/refills` | Opens Compartment detail or Refill and history, which first ask which hopper |
+| `#/compartment/<id>` or `#/refills/<id>` | Opens that page for one hopper. In the sample data, the ids are 1 (coffee), 2 (milk), and 3 (chocolate) |
+
+Examples:
+
+- http://localhost:5173/?data=sample
+- http://localhost:5173/?data=sample&scenario=replay#/overview
+- http://localhost:5173/?data=sample&scenario=sensors#/compartment/2
+- http://localhost:5173/machine.html?backend=local
+
+An unknown scenario name falls back to `live`. The mock machine has no sample data:
+it always talks to a backend, or only logs its batches until you save a device key.
+
 ## Run the tests
 
 | Part | Where | Command | Result |
@@ -153,6 +182,7 @@ To make the backend use a retrained model, see
 | You lost the device key | In `backend/`, run `python -m app.cli seed --rotate-keys` to get a new one |
 | Port 8000 or 5173 is already in use | Use another port (`uvicorn app.main:app --port 8001`) and change `API_BASE_URL` to match |
 | http://127.0.0.1:8000/api/v1/system/check shows `"loaded": false` for the model | The installed packages don't match `backend/requirements.txt`. Reinstall them in the backend's `.venv`. Until then, every hopper shows the basic stock warning |
+| A window says "Can't connect to the backend" | The backend isn't running. Start it (step 2); the window closes by itself when it answers. Or choose **Use sample data** |
 | You want to start over with an empty database | Stop the backend, delete `backend/vendoplus-dev.db`, and run `python -m app.cli seed` again |
 
 ## More documentation
