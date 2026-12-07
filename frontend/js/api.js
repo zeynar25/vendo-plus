@@ -50,6 +50,7 @@
     if (conn.state === "unreachable" && Date.now() - conn.lastFailure < RETRY_UNREACHABLE_MS) {
       return Promise.reject(new V.ApiError(0, conn.error || "backend unreachable"));
     }
+    const base = baseUrl();
     const headers = { Accept: "application/json" };
     const key = V.config && V.config.OPERATOR_KEY;
     if (method === "POST" && key) headers["X-Operator-Key"] = key;
@@ -61,10 +62,12 @@
       if (controller) controller.abort();
     }, TIMEOUT_MS);
     return root
-      .fetch(baseUrl() + path, { method: method, headers: headers, signal: controller ? controller.signal : undefined })
+      .fetch(base + path, { method: method, headers: headers, signal: controller ? controller.signal : undefined })
       .then(
         function (res) {
           setConnection("ok");
+          // Any HTTP answer means the backend is awake: the start-up window can close.
+          if (V.startup && V.startup.noteAnswer) V.startup.noteAnswer(base);
           return res.ok ? res.json() : parseError(res);
         },
         function (err) {

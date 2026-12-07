@@ -392,6 +392,8 @@
     renderCounts();
     K.post(target.url, state.deviceKey, batch, root.fetch.bind(root), K.TIMEOUT_MS).then((result) => {
       state.inFlight = false;
+      // Any HTTP answer (201, 401, 409...) means the backend is awake: the start-up window can close.
+      if (result.status && V.startup && V.startup.noteAnswer) V.startup.noteAnswer(target.base);
       if (result.outcome === "accepted") state.counts.accepted += 1;
       else state.counts.failed += 1;
       settleBatch(entry, result, target);

@@ -22,7 +22,10 @@
   const S = (V.startup = {
     SHOW_AFTER_MS: 800, // a quicker answer means the server was already awake: no window
     RETRY_MS: 3000, // after a failed or unusable answer, ask again 3 s later
-    REQUEST_TIMEOUT_MS: 75000, // a waking server can hold a request for about a minute
+    // Give up on one request after 20 s and ask again. A waking server holds the new request
+    // too, and a request dropped while the server wakes no longer keeps the window up.
+    REQUEST_TIMEOUT_MS: 20000,
+    PAGE_CHECK_TIMEOUT_MS: 8000, // the quick check after the page's own request got an answer
     TYPICAL_MS: 60000, // Render: waking takes about a minute
     SLOW_AFTER_MS: 150000, // after 2.5 minutes, say that it is taking longer than usual
     CLOSE_AFTER_READY_MS: 1200,
@@ -165,6 +168,7 @@
   let mode = "online"; // which backend answered: "online" or "local"
   let want = "online"; // which backend to ask: "local" after the button or ?backend=local
   let reason = ""; // why the page uses this computer: offline, unreachable, button, address
+  let pageAnswered = false; // the page's own request got an answer while the window waited
 
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -472,6 +476,21 @@
     return started && !closed && !awake && (state === "checking" || state === "waking" || state === "slow");
   };
 
+  /**
+   * The page's own request (a dashboard refresh, a mock kit batch) got an answer from
+   * `from`. That proves the backend is awake, even while the window's own request is
+   * still waiting: a request held while the server wakes can be dropped without an
+   * answer. So check again now, with a short timeout, instead of waiting it out.
+   */
+  S.noteAnswer = function noteAnswer(from) {
+    if (!started || closed || awake || pageAnswered) return;
+    const asked = want === "local" ? local : base;
+    if (!asked || S.baseUrl({ API_BASE_URL: from }) !== asked) return;
+    pageAnswered = true;
+    clearTimeout(retryTimer);
+    attempt(); // a new attempt also discards the window's request still in flight
+  };
+
   /** The backend is awake: let the page ask it again straight away. */
   function backendReady() {
     if (V.connection) {
@@ -538,9 +557,9 @@
       S.probe(local, f, S.LOCAL_TIMEOUT_MS).then((loc) => {
         if (!current()) return;
         const was = localAwake;
-        localAwake = loc.awake;
-        if (loc.awake) {
-          answered("local", loc, reason || "button");
+        localAwake = loc.awake || pageAnswered;
+        if (localAwake) {
+          answered("local", loc.awake ? loc : { awake: true, check: null }, reason || "button");
           return;
         }
         if (state !== "localwait" || was !== localAwake) {
@@ -558,6 +577,15 @@
       show();
       if (shown) render();
       return; // the "online" event starts the next attempt
+    }
+
+    if (pageAnswered) {
+      // The page already got an answer from the online backend: it is awake. Read its check
+      // quickly; if even that gets no answer, trust the page's answer.
+      S.probe(base, f, S.PAGE_CHECK_TIMEOUT_MS).then((result) => {
+        if (current()) answered("online", result.awake ? result : { awake: true, check: null });
+      });
+      return;
     }
 
     // The online backend: wait for its answer (a waking Render service can hold it a minute).
